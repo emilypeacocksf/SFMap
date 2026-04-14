@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Semper Forward — Employer Partner Network</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #f0f4f8;
+  --surface:   #ffffff;
+  --panel:     #f7f9fc;
+  --border:    #d0dae8;
+  --border2:   #b0c0d8;
+  --text:      #1a2a3a;
+  --muted:     #6a7f99;
+  --accent:    #0077cc;
+  --gold:      #c87800;
+  --glow:      rgba(0,119,204,0.12);
+}
+
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'Exo 2', sans-serif; overflow: hidden; }
+
+/* scanline overlay removed for light theme */
+
+#app { display: flex; flex-direction: column; height: 100vh; }
+
+/* ── HEADER ── */
+header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 24px;
+  height: 56px;
+  display: flex; align-items: center; gap: 20px;
+  flex-shrink: 0; position: relative; z-index: 500;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+}
+header::after {
+  content: '';
+  position: absolute; bottom: 0; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0.4;
+}
+
+.logo {
+  display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+}
+.logo-hex {
+  position: relative; width: 36px; height: 36px;
+}
+.logo-hex svg { width: 36px; height: 36px; }
+.logo-text h1 {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 20px; font-weight: 700; letter-spacing: 0.12em;
+  text-transform: uppercase; line-height: 1;
+  color: var(--text);
+}
+.logo-text p {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px; letter-spacing: 0.16em; color: var(--muted);
+  text-transform: uppercase; margin-top: 2px;
+}
+
+.header-divider { width: 1px; height: 32px; background: var(--border); flex-shrink: 0; }
+
+.stat-group { display: flex; gap: 28px; }
+.stat { display: flex; flex-direction: column; align-items: center; }
+.stat-val {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 18px; font-weight: 400; line-height: 1;
+  color: var(--accent);
+  text-shadow: 0 0 12px rgba(0,119,204,0.5);
+}
+.stat-lbl {
+  font-size: 9px; letter-spacing: 0.12em; color: var(--muted);
+  text-transform: uppercase; margin-top: 2px;
+}
+
+.header-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.tag {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px; letter-spacing: 0.1em;
+  color: var(--gold); border: 1px solid rgba(240,180,41,0.35);
+  padding: 3px 8px; text-transform: uppercase;
+}
+
+/* ── LAYOUT ── */
+#main { display: flex; flex: 1; overflow: hidden; }
+
+/* ── SIDEBAR ── */
+#sidebar {
+  width: 264px; flex-shrink: 0;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+
+.sidebar-top {
+  padding: 12px 14px 8px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.sidebar-top h2 {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.2em;
+  text-transform: uppercase; color: var(--muted);
+}
+.btn-showall {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase;
+  background: none; border: 1px solid var(--border2);
+  color: var(--muted); padding: 3px 8px; cursor: pointer;
+  transition: all 0.15s;
+}
+.btn-showall:hover { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 8px rgba(0,119,204,0.15); }
+
+#partner-list { overflow-y: auto; flex: 1; padding: 4px 0; }
+#partner-list::-webkit-scrollbar { width: 3px; }
+#partner-list::-webkit-scrollbar-track { background: transparent; }
+#partner-list::-webkit-scrollbar-thumb { background: var(--border2); }
+
+.partner-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 14px; cursor: pointer;
+  transition: background 0.1s; position: relative;
+  border-left: 2px solid transparent;
+}
+.partner-row:hover { background: rgba(255,255,255,0.03); }
+.partner-row.selected {
+  background: rgba(0,119,204,0.07);
+  border-left-color: var(--accent);
+}
+.partner-row.dimmed { opacity: 0.25; }
+
+.p-marker {
+  width: 18px; height: 18px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+.p-name { font-size: 12px; font-weight: 600; flex: 1; line-height: 1.2; }
+.p-count {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px; color: var(--muted);
+}
+
+/* ── DETAIL PANEL ── */
+#detail {
+  border-top: 1px solid var(--border);
+  padding: 14px 14px 12px;
+  min-height: 110px;
+  background: var(--panel);
+  position: relative; overflow: hidden;
+}
+#detail::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+#detail.active::before { opacity: 0.5; }
+
+.detail-empty {
+  display: flex; align-items: center; justify-content: center;
+  height: 80px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px; letter-spacing: 0.12em;
+  color: var(--border2); text-transform: uppercase;
+}
+.detail-content { display: none; }
+#detail.active .detail-empty { display: none; }
+#detail.active .detail-content { display: block; }
+
+.detail-name {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 15px; font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase; margin-bottom: 3px;
+}
+.detail-meta {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px; letter-spacing: 0.1em; color: var(--muted);
+  text-transform: uppercase; margin-bottom: 10px;
+}
+.detail-link {
+  display: inline-block;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--accent); text-decoration: none;
+  border: 1px solid rgba(0,119,204,0.4);
+  padding: 4px 12px;
+  transition: all 0.15s;
+  position: relative; overflow: hidden;
+}
+.detail-link:hover {
+  background: rgba(0,119,204,0.10);
+  box-shadow: 0 0 16px rgba(0,119,204,0.2);
+}
+
+/* ── MAP ── */
+#map { flex: 1; }
+
+.leaflet-container { background: #e8eef4 !important; }
+.leaflet-control-zoom {
+  border: 1px solid var(--border2) !important;
+  background: var(--surface) !important;
+  border-radius: 0 !important;
+}
+.leaflet-control-zoom a {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+  border-radius: 0 !important;
+  font-family: 'Rajdhani', sans-serif !important;
+  font-weight: 700 !important;
+}
+.leaflet-control-zoom a:hover { background: var(--panel) !important; color: var(--accent) !important; }
+.leaflet-control-attribution {
+  background: rgba(255,255,255,0.85) !important;
+  color: #8a9aaa !important; font-size: 8px !important;
+}
+.leaflet-control-attribution a { color: #8a9aaa !important; }
+
+/* POPUP */
+.leaflet-popup-content-wrapper {
+  background: var(--panel) !important;
+  border: 1px solid var(--border2) !important;
+  border-radius: 0 !important;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.18), 0 0 20px rgba(0,119,204,0.08) !important;
+}
+.leaflet-popup-tip { background: var(--panel) !important; }
+.leaflet-popup-content {
+  margin: 0 !important;
+  font-family: 'Exo 2', sans-serif !important;
+}
+.popup-inner { padding: 12px 14px; }
+.popup-partner-name {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.18em;
+  text-transform: uppercase; margin-bottom: 5px;
+}
+.popup-city {
+  font-size: 15px; font-weight: 700;
+  color: var(--text); line-height: 1; margin-bottom: 2px;
+}
+.popup-state {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px; color: var(--muted); letter-spacing: 0.08em;
+  margin-bottom: 10px;
+}
+.popup-hq-badge {
+  display: inline-block;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 8px; letter-spacing: 0.12em;
+  color: var(--gold); border: 1px solid rgba(240,180,41,0.5);
+  padding: 2px 6px; margin-left: 6px;
+  vertical-align: middle;
+}
+.popup-link {
+  display: inline-block;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--accent); text-decoration: none;
+  border: 1px solid rgba(0,119,204,0.4);
+  padding: 3px 10px;
+  transition: all 0.15s;
+}
+.popup-link:hover { background: rgba(0,119,204,0.10); }
+
+/* ── CUSTOM MARKER SHAPES ── */
+/* Each partner gets a unique SVG shape via DivIcon */
+.lf-marker { cursor: pointer; }
+.lf-marker svg { overflow: visible; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.7)); transition: transform 0.15s; }
+.lf-marker:hover svg { transform: scale(1.25); }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <div class="logo-hex">
+        <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="18,2 34,10 34,26 18,34 2,26 2,10" fill="#e8f0fa" stroke="#0077cc" stroke-width="1.5"/>
+          <text x="18" y="23" text-anchor="middle" font-family="Rajdhani,sans-serif" font-size="12" font-weight="700" fill="#0077cc" letter-spacing="0">SF</text>
+        </svg>
+      </div>
+      <div class="logo-text">
+        <h1>Semper Forward</h1>
+        <p>Veteran Employment Network</p>
+      </div>
+    </div>
+    <div class="header-divider"></div>
+    <div class="stat-group">
+      <div class="stat">
+        <span class="stat-val">17</span>
+        <span class="stat-lbl">Partners</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val" id="total-locs">—</span>
+        <span class="stat-lbl">Locations</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val">30+</span>
+        <span class="stat-lbl">States</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <span class="tag">WI Focus</span>
+      <span class="tag">Live Map</span>
+    </div>
+  </header>
+
+  <div id="main">
+
+    <!-- SIDEBAR -->
+    <div id="sidebar">
+      <div class="sidebar-top">
+        <h2>Employer Partners</h2>
+        <button class="btn-showall" onclick="showAll()">[ All ]</button>
+      </div>
+      <div id="partner-list"></div>
+      <div id="detail">
+        <div class="detail-empty">// Select a partner</div>
+        <div class="detail-content">
+          <div class="detail-name" id="d-name"></div>
+          <div class="detail-meta" id="d-meta"></div>
+          <a class="detail-link" id="d-link" href="#" target="_blank">↗ Open Job Board</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAP -->
+    <div id="map"></div>
+
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// PARTNER DATA
+// Each partner has: unique color + unique shape
+// Shapes: circle, diamond, square, triangle, pentagon, star, cross, hexagon, etc.
+// ─────────────────────────────────────────────
+const PARTNERS = [
+  {
+    id:1, name:"Brakebush Brothers", color:"#ff4d4d", shape:"diamond",
+    url:"https://careers.brakebush.com/go/View-All-Jobs/8967900/",
+    locs:[
+      {city:"Westfield",state:"WI",lat:43.883,lng:-89.493,hq:true},
+      {city:"Mocksville",state:"NC",lat:35.894,lng:-80.561},
+      {city:"Wells",state:"MN",lat:43.745,lng:-93.724},
+      {city:"Irving",state:"TX",lat:32.813,lng:-96.955},
+      {city:"Hartwell",state:"GA",lat:34.353,lng:-82.932},
+    ]
+  },
+  {
+    id:2, name:"US Venture", color:"#4da6ff", shape:"circle",
+    url:"https://careers.usventure.com/us/en/search-results",
+    locs:[
+      {city:"Appleton",state:"WI",lat:44.262,lng:-88.407,hq:true},
+      {city:"Green Bay",state:"WI",lat:44.513,lng:-88.013},
+      {city:"Phoenix",state:"AZ",lat:33.448,lng:-112.073},
+      {city:"Randolph Center",state:"VT",lat:43.941,lng:-72.607},
+      {city:"Apex",state:"NC",lat:35.733,lng:-78.850},
+      {city:"Bridgeton",state:"MO",lat:38.767,lng:-90.412},
+      {city:"Fairfield",state:"CA",lat:38.249,lng:-122.040},
+      {city:"Sacramento",state:"CA",lat:38.578,lng:-121.494},
+      {city:"Denver",state:"CO",lat:39.739,lng:-104.990},
+      {city:"Kansas City",state:"MO",lat:39.099,lng:-94.579},
+      {city:"Portland",state:"OR",lat:45.515,lng:-122.678},
+      {city:"Spokane Valley",state:"WA",lat:47.673,lng:-117.239},
+    ]
+  },
+  {
+    id:3, name:"AMPI", color:"#33e87a", shape:"triangle",
+    url:"https://recruiting.ultipro.com/ASS1011/JobBoard/76f52471-7853-962f-b13f-e5190c56fd9c/",
+    locs:[
+      {city:"New Ulm",state:"MN",lat:44.314,lng:-94.459,hq:true},
+      {city:"Jim Falls",state:"WI",lat:45.045,lng:-91.273},
+      {city:"Blair",state:"WI",lat:44.294,lng:-91.235},
+      {city:"Portage",state:"WI",lat:43.539,lng:-89.463},
+      {city:"Paynesville",state:"MN",lat:45.377,lng:-94.724},
+      {city:"Sanborn",state:"IA",lat:43.182,lng:-95.656},
+      {city:"Freeman",state:"SD",lat:43.353,lng:-97.437},
+    ]
+  },
+  {
+    id:4, name:"J.F. Brennan", color:"#ffd700", shape:"star",
+    url:"https://www.jfbrennan.com/careers/current-openings",
+    locs:[
+      {city:"La Crosse",state:"WI",lat:43.814,lng:-91.252,hq:true},
+      {city:"Duluth",state:"MN",lat:46.784,lng:-92.106},
+      {city:"Burlington",state:"IA",lat:40.808,lng:-91.113},
+      {city:"Bloomsdale",state:"MO",lat:38.009,lng:-90.218},
+      {city:"North Kingstown",state:"RI",lat:41.566,lng:-71.463},
+      {city:"Oakland",state:"CA",lat:37.804,lng:-122.271},
+      {city:"Ottawa",state:"IL",lat:41.346,lng:-88.843},
+      {city:"Sacramento",state:"CA",lat:38.580,lng:-121.495},
+      {city:"Wenatchee",state:"WA",lat:47.423,lng:-120.310},
+      {city:"Winters",state:"CA",lat:38.525,lng:-121.971},
+    ]
+  },
+  {
+    id:5, name:"Irby Utilities", color:"#ff8c42", shape:"square",
+    url:"https://career.sonepar.com/search/?optionsFacetsDD_country=US&optionsFacetsDD_customfield4=Irby+Utilities",
+    locs:[
+      {city:"Northampton",state:"PA",lat:40.686,lng:-75.497,hq:true},
+      {city:"Fulton",state:"NY",lat:43.323,lng:-76.417},
+      {city:"Hudson",state:"OH",lat:41.240,lng:-81.441},
+      {city:"Eastlake",state:"OH",lat:41.654,lng:-81.450},
+      {city:"Waterville",state:"ME",lat:44.553,lng:-69.631},
+      {city:"Midlothian",state:"TX",lat:32.475,lng:-97.010},
+      {city:"Rapid City",state:"SD",lat:44.081,lng:-103.231},
+      {city:"Nashville",state:"TN",lat:36.163,lng:-86.782},
+      {city:"Tampa",state:"FL",lat:27.952,lng:-82.459},
+      {city:"Fort Worth",state:"TX",lat:32.756,lng:-97.331},
+      {city:"Portland",state:"OR",lat:45.516,lng:-122.679},
+      {city:"Johnson City",state:"TN",lat:36.321,lng:-82.343},
+      {city:"West Valley City",state:"UT",lat:40.692,lng:-112.001},
+      {city:"Jackson",state:"TN",lat:35.615,lng:-88.814},
+      {city:"Shelbyville",state:"IL",lat:39.406,lng:-88.790},
+      {city:"Kennesaw",state:"GA",lat:34.023,lng:-84.616},
+      {city:"Jonesboro",state:"AR",lat:35.836,lng:-90.705},
+      {city:"Little Rock",state:"AR",lat:34.743,lng:-92.276},
+      {city:"Grand Rapids",state:"MI",lat:42.970,lng:-85.672},
+    ]
+  },
+  {
+    id:6, name:"World Electric", color:"#cc44ff", shape:"pentagon",
+    url:"https://career.sonepar.com/search/?optionsFacetsDD_country=US&optionsFacetsDD_customfield4=World+Electric",
+    locs:[
+      {city:"Hialeah Gardens",state:"FL",lat:25.865,lng:-80.325,hq:true},
+      {city:"Tampa",state:"FL",lat:27.956,lng:-82.462},
+      {city:"Orlando",state:"FL",lat:28.538,lng:-81.379},
+      {city:"Fort Myers",state:"FL",lat:26.641,lng:-81.861},
+      {city:"N. Miami Beach",state:"FL",lat:25.933,lng:-80.163},
+      {city:"W. Palm Beach",state:"FL",lat:26.715,lng:-80.055},
+      {city:"Port St. Lucie",state:"FL",lat:27.273,lng:-80.358},
+      {city:"Gainesville",state:"FL",lat:29.652,lng:-82.325},
+    ]
+  },
+  {
+    id:7, name:"Kohler Co.", color:"#00e8d8", shape:"hexagon",
+    url:"https://www.kohlercompany.com/careers/search-careers/",
+    locs:[
+      {city:"Kohler",state:"WI",lat:43.740,lng:-87.779,hq:true},
+      {city:"Sheboygan",state:"WI",lat:43.751,lng:-87.714},
+    ]
+  },
+  {
+    id:8, name:"Oshkosh Corporation", color:"#ff4da6", shape:"cross",
+    url:"https://careers.oshkoshcorp.com/us/en/search-results",
+    locs:[
+      {city:"Oshkosh",state:"WI",lat:44.025,lng:-88.543,hq:true},
+      {city:"Appleton",state:"WI",lat:44.272,lng:-88.417},
+      {city:"Neenah",state:"WI",lat:44.183,lng:-88.463},
+      {city:"Milwaukee",state:"WI",lat:43.041,lng:-87.910},
+      {city:"Wausau",state:"WI",lat:44.959,lng:-89.630},
+      {city:"Kewaunee",state:"WI",lat:44.456,lng:-87.499},
+      {city:"Greenville",state:"WI",lat:44.297,lng:-88.527},
+    ]
+  },
+  {
+    id:9, name:"Spectrum", color:"#88ff44", shape:"arrow",
+    url:"https://jobs.spectrum.com/search-jobs",
+    locs:[
+      {city:"New York",state:"NY",lat:40.713,lng:-74.006,hq:true},
+      {city:"Houston",state:"TX",lat:29.760,lng:-95.370},
+      {city:"Los Angeles",state:"CA",lat:34.055,lng:-118.243},
+      {city:"Tampa",state:"FL",lat:27.953,lng:-82.460},
+      {city:"Charlotte",state:"NC",lat:35.227,lng:-80.841},
+      {city:"Columbus",state:"OH",lat:39.963,lng:-83.003},
+      {city:"St. Louis",state:"MO",lat:38.627,lng:-90.199},
+      {city:"Louisville",state:"KY",lat:38.247,lng:-85.766},
+      {city:"Detroit",state:"MI",lat:42.330,lng:-83.043},
+    ]
+  },
+  {
+    id:10, name:"SC Johnson", color:"#4444ff", shape:"shield",
+    url:"https://jobs.scjohnson.com/search-jobs",
+    locs:[
+      {city:"Racine",state:"WI",lat:42.714,lng:-87.791,hq:true},
+      {city:"Bay City",state:"MI",lat:43.594,lng:-83.889},
+      {city:"Rogers",state:"AR",lat:36.332,lng:-94.118},
+    ]
+  },
+  {
+    id:11, name:"Walbec Group", color:"#ff9900", shape:"pin",
+    url:"https://www.walbecgroup.com/careers/",
+    locs:[
+      {city:"Waukesha",state:"WI",lat:43.011,lng:-88.229,hq:true},
+    ]
+  },
+  {
+    id:12, name:"NetCov", color:"#00ffbb", shape:"ring",
+    url:"https://netcov.com/careers#jobs-positions",
+    locs:[
+      {city:"Danvers",state:"MA",lat:42.575,lng:-70.932,hq:true},
+      {city:"New York",state:"NY",lat:40.714,lng:-74.007},
+      {city:"Baltimore",state:"MD",lat:39.291,lng:-76.610},
+      {city:"Washington",state:"DC",lat:38.907,lng:-77.037},
+      {city:"Fort Worth",state:"TX",lat:32.757,lng:-97.332},
+    ]
+  },
+  {
+    id:13, name:"Associated Bank", color:"#ff3366", shape:"diamond",
+    url:"https://associatedbank.wd1.myworkdayjobs.com/en-US/external_careers",
+    locs:[
+      {city:"Milwaukee",state:"WI",lat:43.042,lng:-87.911,hq:true},
+      {city:"Madison",state:"WI",lat:43.073,lng:-89.401},
+      {city:"Green Bay",state:"WI",lat:44.524,lng:-88.024},
+      {city:"Wausau",state:"WI",lat:44.960,lng:-89.631},
+      {city:"Appleton",state:"WI",lat:44.264,lng:-88.408},
+      {city:"Minneapolis",state:"MN",lat:44.978,lng:-93.265},
+      {city:"Chicago",state:"IL",lat:41.884,lng:-87.632},
+      {city:"Rockford",state:"IL",lat:42.271,lng:-89.094},
+    ]
+  },
+  {
+    id:14, name:"LaForce", color:"#00bbff", shape:"square",
+    url:"https://recruiting2.ultipro.com/LAF1004LAFI/JobBoard/51127879-0de3-43c5-83af-1711e1a089e4/",
+    locs:[
+      {city:"Green Bay",state:"WI",lat:44.517,lng:-88.042,hq:true},
+      {city:"Madison",state:"WI",lat:43.074,lng:-89.402},
+      {city:"Indianapolis",state:"IN",lat:39.769,lng:-86.158},
+      {city:"Newport (Minneapolis)",state:"MN",lat:44.867,lng:-93.000},
+      {city:"Loveland",state:"CO",lat:40.395,lng:-105.075},
+      {city:"Dallas",state:"TX",lat:32.814,lng:-96.956},
+      {city:"Houston",state:"TX",lat:29.762,lng:-95.371},
+      {city:"Cincinnati",state:"OH",lat:39.103,lng:-84.512},
+      {city:"Troy (Detroit)",state:"MI",lat:42.606,lng:-83.150},
+      {city:"Columbus",state:"OH",lat:39.964,lng:-83.004},
+    ]
+  },
+  {
+    id:15, name:"Brabazon", color:"#aaff00", shape:"triangle",
+    url:"https://www.brabazon.com/careers",
+    locs:[
+      {city:"Green Bay",state:"WI",lat:44.535,lng:-88.093,hq:true},
+      {city:"Milwaukee",state:"WI",lat:43.043,lng:-87.912},
+      {city:"Eau Claire",state:"WI",lat:44.811,lng:-91.499},
+      {city:"Minneapolis",state:"MN",lat:44.979,lng:-93.266},
+      {city:"St. Louis",state:"MO",lat:38.629,lng:-90.200},
+      {city:"Chicago",state:"IL",lat:41.885,lng:-87.633},
+    ]
+  },
+  {
+    id:16, name:"Raymond Central", color:"#ff6633", shape:"circle",
+    url:"https://myjobs.adp.com/raymondcentralcareers/cx",
+    locs:[
+      {city:"Springfield",state:"MO",lat:37.209,lng:-93.292,hq:true},
+      {city:"Kansas City",state:"MO",lat:39.100,lng:-94.579},
+      {city:"Earth City (St. Louis)",state:"MO",lat:38.629,lng:-90.201},
+      {city:"Jackson",state:"TN",lat:35.616,lng:-88.815},
+      {city:"Martin",state:"TN",lat:36.343,lng:-88.850},
+      {city:"Tulsa",state:"OK",lat:36.155,lng:-95.990},
+    ]
+  },
+  {
+    id:17, name:"Heidelberg Materials", color:"#aa44ff", shape:"hexagon",
+    url:"https://careers.heidelbergmaterials.us/job-map/",
+    locs:[
+      {city:"Irving (US HQ)",state:"TX",lat:32.863,lng:-96.940,hq:true},
+      {city:"Blue Bell (Northeast)",state:"PA",lat:40.152,lng:-75.266},
+      {city:"Atlanta (Southeast)",state:"GA",lat:33.750,lng:-84.389},
+      {city:"Columbus (Midwest)",state:"OH",lat:39.963,lng:-83.005},
+      {city:"Bellevue (Northwest)",state:"WA",lat:47.610,lng:-122.202},
+    ]
+  },
+];
+
+// ─────────────────────────────────────────────
+// SHAPE SVG GENERATORS
+// ─────────────────────────────────────────────
+function shapeIcon(shape, color, isHq) {
+  const s = isHq ? 22 : 15;
+  const glow = isHq ? `filter="url(#glow_${color.replace('#','')})` : '';
+  const stroke = isHq ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.25)';
+  const sw = isHq ? 2 : 1.5;
+  let path = '';
+
+  switch(shape) {
+    case 'circle':
+      path = `<circle cx="${s}" cy="${s}" r="${s*0.7}" fill="${color}" stroke="${stroke}" stroke-width="${sw}"/>`;
+      break;
+    case 'diamond':
+      path = `<polygon points="${s},${s*0.2} ${s*1.8},${s} ${s},${s*1.8} ${s*0.2},${s}" fill="${color}" stroke="${stroke}" stroke-width="${sw}"/>`;
+      break;
+    case 'square':
+      path = `<rect x="${s*0.2}" y="${s*0.2}" width="${s*1.6}" height="${s*1.6}" fill="${color}" stroke="${stroke}" stroke-width="${sw}"/>`;
+      break;
+    case 'triangle':
+      path = `<polygon points="${s},${s*0.1} ${s*1.85},${s*1.85} ${s*0.15},${s*1.85}" fill="${color}" stroke="${stroke}" stroke-width="${sw}"/>`;
+      break;
+    case 'star': {
+      const pts = [];
+      for(let i=0;i<10;i++){
+        const r2 = i%2===0 ? s*0.85 : s*0.4;
+        const a = (i*36-90)*Math.PI/180;
+        pts.push(`${s+r2*Math.cos(a)},${s+r2*Math.sin(a)}`);
+      }
+      path = `<polygon points="${pts.join(' ')}" fill="${color}" stroke="${stroke}" stroke-width="${sw}"/>`;
+      break;
+    }
+    case 'pentagon': {
+      const pts2 = [];
+      for(let i=0;i<5;i++){
+        const a = (i*72-90)*Math.PI/180;
+        pts2.push(`${s+s*0.85*Math.cos(a)},${s+s*0.85*Math.sin(a)}`);
+      }
+      path = `<polygon points="${pts2.join(' ')}" fill="${color}" stroke="${stroke}" stroke-width="${sw}"/>`;
+      break;
+    }
+    case 'hexagon': {
+      const pts3 = [];
+      for(let i=0;i<6;i++){
+        const a = (i*60)*Math.PI/180;
+        pts3.push(`${s+s*0.85*Math.cos(a)},${s+s*0.85*Math.sin(a)}`);
+      }
+      path = `<polygon points="${pts3.join(' ')}" fill="${color}" stroke="${stroke}" stroke-width="${sw}"/>`;
+      break;
+    }
+    case 'cross':
+      path = `
+        <rect x="${s*0.35}" y="${s*0.1}" width="${s*1.3}" height="${s*1.8}" fill="${color}" stroke="${stroke}" stroke-width="${sw}"/>
+        <rect x="${s*0.1}" y="${s*0.35}" width="${s*1.8}" height="${s*1.3}" fill="${color}" stroke="${stroke}" stroke-width="${sw}"/>
+      `;
+      break;
+    case 'arrow':
+      path = `<polygon points="${s},${s*0.1} ${s*1.9},${s*1.3} ${s*1.3},${s*1.3} ${s*1.3},${s*1.9} ${s*0.7},${s*1.9} ${s*0.7},${s*1.3} ${s*0.1},${s*1.3}" fill="${color}" stroke="${stroke}" stroke-width="${sw}"/>`;
+      break;
+    case 'shield':
+      path = `<path d="M${s},${s*0.1} L${s*1.85},${s*0.5} L${s*1.85},${s*1.2} Q${s*1.85},${s*1.9} ${s},${s*1.95} Q${s*0.15},${s*1.9} ${s*0.15},${s*1.2} L${s*0.15},${s*0.5} Z" fill="${color}" stroke="${stroke}" stroke-width="${sw}"/>`;
+      break;
+    case 'pin':
+      path = `
+        <circle cx="${s}" cy="${s*0.8}" r="${s*0.7}" fill="${color}" stroke="${stroke}" stroke-width="${sw}"/>
+        <line x1="${s}" y1="${s*1.5}" x2="${s}" y2="${s*1.95}" stroke="${color}" stroke-width="${sw*1.5}"/>
+      `;
+      break;
+    case 'ring':
+      path = `
+        <circle cx="${s}" cy="${s}" r="${s*0.78}" fill="none" stroke="${color}" stroke-width="${s*0.4}"/>
+        <circle cx="${s}" cy="${s}" r="${s*0.35}" fill="${color}"/>
+      `;
+      break;
+    default:
+      path = `<circle cx="${s}" cy="${s}" r="${s*0.7}" fill="${color}" stroke="${stroke}" stroke-width="${sw}"/>`;
+  }
+
+  const dim = s * 2;
+  const glowId = color.replace('#','');
+  const glowFilter = isHq ? `
+    <defs>
+      <filter id="gf_${glowId}" x="-50%" y="-50%" width="200%" height="200%">
+        <feGaussianBlur stdDeviation="3" result="blur"/>
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+    <g filter="url(#gf_${glowId})">
+  ` : '<g>';
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${dim}" height="${dim}" viewBox="0 0 ${dim} ${dim}">
+    ${glowFilter}
+    ${path}
+    </g>
+  </svg>`;
+
+  return L.divIcon({
+    className: 'lf-marker',
+    html: svg,
+    iconSize: [dim, dim],
+    iconAnchor: [s, s],
+    popupAnchor: [0, -s - 4],
+  });
+}
+
+// ─────────────────────────────────────────────
+// MAP INIT
+// ─────────────────────────────────────────────
+const map = L.map('map', {
+  center: [41.5, -91.5],
+  zoom: 5,
+  zoomControl: true,
+});
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '© OpenStreetMap © CARTO',
+  subdomains: 'abcd', maxZoom: 19,
+}).addTo(map);
+
+// ─────────────────────────────────────────────
+// BUILD MARKERS & SIDEBAR
+// ─────────────────────────────────────────────
+let layers = {}, activeId = null;
+let totalLocs = 0;
+
+const listEl = document.getElementById('partner-list');
+
+PARTNERS.forEach(p => {
+  totalLocs += p.locs.length;
+  const group = L.featureGroup();
+
+  p.locs.forEach(loc => {
+    const icon = shapeIcon(p.shape, p.color, loc.hq || false);
+    const hqBadge = (loc.hq) ? `<span class="popup-hq-badge">HQ</span>` : '';
+    const marker = L.marker([loc.lat, loc.lng], {icon})
+      .bindPopup(`
+        <div class="popup-inner">
+          <div class="popup-partner-name" style="color:${p.color}">${p.name}</div>
+          <div class="popup-city">${loc.city}${hqBadge}</div>
+          <div class="popup-state">${loc.state}</div>
+          <a class="popup-link" href="${p.url}" target="_blank">↗ View Jobs</a>
+        </div>
+      `, { maxWidth: 220, minWidth: 180 });
+    group.addLayer(marker);
+  });
+
+  group.addTo(map);
+  layers[p.id] = group;
+
+  // Sidebar row
+  const row = document.createElement('div');
+  row.className = 'partner-row';
+  row.id = `row-${p.id}`;
+
+  // Mini shape preview
+  const miniSvg = shapeIcon(p.shape, p.color, false);
+  const miniHtml = miniSvg.options.html;
+
+  row.innerHTML = `
+    <div class="p-marker">${miniHtml}</div>
+    <div class="p-name">${p.name}</div>
+    <div class="p-count">${p.locs.length}</div>
+  `;
+  row.addEventListener('click', () => togglePartner(p.id));
+  listEl.appendChild(row);
+});
+
+document.getElementById('total-locs').textContent = totalLocs;
+
+// ─────────────────────────────────────────────
+// TOGGLE / FILTER
+// ─────────────────────────────────────────────
+function togglePartner(id) {
+  if (activeId === id) { showAll(); return; }
+  activeId = id;
+
+  // Sidebar states
+  document.querySelectorAll('.partner-row').forEach(r => {
+    r.classList.remove('selected','dimmed');
+    r.classList.add('dimmed');
+  });
+  const row = document.getElementById(`row-${id}`);
+  if(row){ row.classList.remove('dimmed'); row.classList.add('selected'); }
+
+  // Layer visibility
+  PARTNERS.forEach(p => {
+    if(p.id === id){ if(!map.hasLayer(layers[p.id])) layers[p.id].addTo(map); }
+    else { if(map.hasLayer(layers[p.id])) map.removeLayer(layers[p.id]); }
+  });
+
+  // Fit
+  const lg = layers[id];
+  if(lg && lg.getBounds().isValid()){
+    map.fitBounds(lg.getBounds(), {padding:[70,70], maxZoom:9});
+  }
+
+  // Detail panel
+  const p = PARTNERS.find(x=>x.id===id);
+  const detail = document.getElementById('detail');
+  detail.classList.add('active');
+  document.getElementById('d-name').textContent = p.name;
+  document.getElementById('d-name').style.color = p.color;
+  document.getElementById('d-meta').textContent = `${p.locs.length} location${p.locs.length!==1?'s':''} across the US`;
+  document.getElementById('d-link').href = p.url;
+}
+
+function showAll() {
+  activeId = null;
+  document.querySelectorAll('.partner-row').forEach(r => {
+    r.classList.remove('selected','dimmed');
+  });
+  PARTNERS.forEach(p => {
+    if(!map.hasLayer(layers[p.id])) layers[p.id].addTo(map);
+  });
+  map.setView([41.5, -91.5], 5);
+  const detail = document.getElementById('detail');
+  detail.classList.remove('active');
+  document.getElementById('d-name').style.color = '';
+}
+</script>
+</body>
+</html>
